@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Frost Trail</title>
+  <link rel="icon" type="image/png" href="./icon.png" />
+  <link rel="stylesheet" href="./style.css" />
+  <!-- GamePix SDK v3 -->
+  <script src="https://integration.gamepix.com/sdk/v3/gamepix.sdk.js"></script>
+  <!-- Three.js ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+
+<body>
+  <!-- Procedural Diagonal Aurora Borealis & Starfield Night Sky Canvas (z-index: 0) -->
+  <canvas id="aurora-canvas" class="aurora-canvas" aria-hidden="true"></canvas>
+
+  <div id="game-container">
+    <canvas id="game-canvas" tabindex="0"></canvas>
+  </div>
+  <div id="snow-layer" class="snow-layer" aria-hidden="true"></div>
+
+  <!-- In-Game HUD -->
+  <div id="hud" class="hidden">
+    <header class="hud-bar" role="region" aria-label="Game Status">
+      <div class="hud-bar-inner">
+        <!-- Far-Left Anchored Stage Badge -->
+        <div class="hud-stage-badge">
+          <span class="stage-diamond" aria-hidden="true">◆</span>
+          <span id="stage-val" class="stage-num">STAGE 01</span>
+          <span class="stage-sep" aria-hidden="true">•</span>
+          <span id="stage-title-val" class="stage-name">FROZEN SHALLOWS</span>
+        </div>
+
+        <!-- Score & Best Group -->
+        <div class="hud-group hud-score-group">
+          <span class="hud-pair">
+            <span class="hud-k">SCORE:</span>
+            <span id="score-val" class="hud-v">0</span>
+          </span>
+          <span class="hud-pair">
+            <span class="hud-k best-k">BEST:</span>
+            <span id="best-val" class="hud-v best-v">0</span>
+          </span>
+        </div>
+
+        <span class="hud-divider" aria-hidden="true"></span>
+
+        <!-- Objective Group (Target Badge + Frozen %) -->
+        <div class="hud-group hud-objective-group">
+          <span class="target-badge">
+            TARGET: <strong id="target-val">80%</strong>
+          </span>
+          <span class="hud-pair">
+            <span class="hud-k">FROZEN:</span>
+            <span id="freeze-val" class="hud-v cyan-v">0%</span>
+          </span>
+        </div>
+
+        <span class="hud-divider" aria-hidden="true"></span>
+
+        <!-- Timer & Lives Group -->
+        <div class="hud-group hud-vitals-group">
+          <span class="hud-pair">
+            <span class="hud-clock" aria-hidden="true">⏱</span>
+            <span class="hud-k">TIME:</span>
+            <span id="time-val" class="hud-v">60s</span>
+          </span>
+          <span class="hud-pair">
+            <span class="hud-k">LIVES:</span>
+            <span id="lives-val" class="hud-v hearts">♥♥♥</span>
+          </span>
+        </div>
+
+        <span class="hud-divider" aria-hidden="true"></span>
+
+        <!-- Live SPRITES Group -->
+        <div id="sprites-pill" class="hud-group hud-pill sprites-pill" title="Active Fire-Sprites">
+          <span class="hud-pair">
+            <span class="hud-k">SPRITES:</span>
+            <span id="sprites-val" class="hud-v">2/2</span>
+          </span>
+          <span id="sprite-dots" class="sprites-dots" aria-live="polite"></span>
+        </div>
+
+        <span class="hud-divider" aria-hidden="true"></span>
+
+        <!-- Live PICKUPS & DASH Group -->
+        <div class="hud-group hud-pickups-dash-group">
+          <div id="pickups-pill" class="hud-pill pickups-pill">
+            <span id="chrono-hud" class="pickup-line chrono-line">CHRONO: 2/2 <span class="chrono-dots">●●</span></span>
+            <span id="orb-hud" class="pickup-line orb-line recharging">ORB IN 4s</span>
+          </div>
+          <div id="dash-box" class="dash-box ready">
+            <div class="dash-head">
+              <span class="hud-k">DASH</span>
+              <span id="dash-val" class="dash-status">READY</span>
+            </div>
+            <div class="dash-meter">
+              <div id="dash-bar" class="dash-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Far-Right Action Buttons -->
+        <div class="hud-actions">
+          <button id="pause-btn" class="hud-icon-btn" type="button" aria-label="Pause Game"
+            title="Pause (Esc / P)">&#9208;&#xFE0E;</button>
+          <button id="intel-btn" class="hud-icon-btn" aria-label="Stage and Pickup Guide"
+            title="Stage &amp; Pickup Guide">?</button>
+          <button id="mute-btn" class="hud-icon-btn" aria-label="Toggle Sound" title="Toggle Sound">🔊</button>
+        </div>
+      </div>
+
+      <!-- Integrated Edge-to-Edge Progress Strip -->
+      <div class="progress-wrap">
+        <div id="progress-bar" class="progress-fill"></div>
+      </div>
+    </header>
+
+    <!-- Floating Alerts Stack (Shifted Safely Below Top Bar) -->
+    <div class="hud-alerts-stack">
+      <div id="super-fox-hud" class="super-fox-hud hidden">SUPER FOX: 5.0s</div>
+
+      <!-- Stage-Start Pickup & Hazard Briefing Banner -->
+      <div id="stage-briefing" class="stage-briefing hidden" aria-live="polite">
+        <div id="briefing-title" class="briefing-title">STAGE 01: FROZEN SHALLOWS</div>
+        <div id="briefing-pills" class="briefing-pills"></div>
+      </div>
+
+      <div id="floating-msg" class="floating-msg"></div>
+    </div>
+
+    <!-- Mobile / Touch On-Screen Dash Button -->
+    <button id="dash-btn" class="touch-dash-btn ready" aria-label="Frost Dash">DASH</button>
+
+    <!-- Mobile / Touch On-Screen D-Pad -->
+    <div id="touch-dpad" class="touch-dpad" aria-label="Directional Controls">
+      <button class="dpad-btn up" data-dir="up" aria-label="Up">▲</button>
+      <button class="dpad-btn left" data-dir="left" aria-label="Left">◀</button>
+      <button class="dpad-btn right" data-dir="right" aria-label="Right">▶</button>
+      <button class="dpad-btn down" data-dir="down" aria-label="Down">▼</button>
+    </div>
+  </div>
+
+  <!-- Title Overlay -->
+  <div id="start-overlay" class="overlay">
+    <div class="panel">
+      <h1 class="sr-only">FROST TRAIL</h1>
+      <p class="subtitle">Freeze 80% of the lake — grab Ice Orbs for a 5×5 Flash Freeze!</p>
+      <div class="start-controls-row">
+        <div class="start-field player-name-wrap">
+          <label class="start-micro-label" for="player-name-input">EXPLORER NAME</label>
+          <input id="player-name-input" type="text" maxlength="16" placeholder="FROST FOX" autocomplete="off"
+            spellcheck="false" aria-label="Explorer Name" />
+        </div>
+        <!-- Fox coat swatches (buttons are generated in src/main.js from the palette list) -->
+        <div class="start-field fox-swatch-wrap">
+          <span class="start-micro-label">FOX COLOR</span>
+          <div id="fox-swatches" class="fox-swatches" role="group" aria-label="Fox color"></div>
+          <p id="fox-swatch-hint" class="fox-swatch-hint" aria-live="polite"></p>
+        </div>
+        <button id="start-btn" class="primary-btn">PLAY</button>
+        <button id="start-intel-btn" class="start-guide-btn" type="button">STAGE &amp; PICKUP GUIDE (?)</button>
+      </div>
+      <p class="controls-hint">Desktop: <b>Arrows / WASD</b> • <b>Shift/Space: Dash</b> &nbsp;|&nbsp; Mobile: <b>Hold
+          D-Pad / drag</b></p>
+    </div>
+  </div>
+
+  <!-- Stage Clear Celebration Banner -->
+  <div id="stage-clear-banner" class="stage-clear-banner hidden" aria-live="polite">
+    <div class="stage-clear-card">
+      <div id="stage-clear-rank" class="rank-badge">FROST MASTER!</div>
+      <div id="stage-clear-stars" class="stage-stars">★★★</div>
+      <h2 id="stage-clear-title">CONGRATULATIONS! STAGE 01 CLEARED!</h2>
+      <p id="stage-clear-subtitle" class="clear-subtitle">FROZEN SHALLOWS</p>
+      <p id="stage-clear-bonus" class="clear-bonus">+150 TIME BONUS · 88% FROZEN</p>
+      <p id="stage-clear-next" class="clear-next">Preparing Stage 02...</p>
+      <p id="stage-clear-pickups" class="clear-pickups"></p>
+      <div id="stage-clear-fox-badge" class="fox-unlock-badge hidden" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <!-- Stage, Pickup & 1-UP Intel Guide Modal -->
+  <div id="intel-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="intel-title">
+    <div class="panel intel-panel">
+      <div class="intel-header">
+        <h2 id="intel-title">STAGE, PICKUP &amp; 1-UP GUIDE</h2>
+        <button id="intel-close-btn" class="intel-close-btn" aria-label="Close Guide">✕</button>
+      </div>
+
+      <div class="intel-section-label">TIMER POINTS, POWER-UP ORBS &amp; EXTRA LIVES</div>
+      <div class="intel-legend-grid">
+        <div class="legend-item legend-chrono">
+          <div class="legend-title">⏱ Chrono Time Zone (Emerald Pad)</div>
+          <p>Skate over or enclose inside a loop for <b>+5s clock time</b> + <b>+150 PTS</b> (respawns in 14s).</p>
+        </div>
+        <div class="legend-item legend-freeze">
+          <div class="legend-title">❄ Flash Freeze Orb (Cyan Crystal, Stage 1+)</div>
+          <p>Instantly freezes a <b>5×5 ice blast</b> around the fox (<b>+150 PTS</b> + tile bonuses).</p>
+        </div>
+        <div class="legend-item legend-fang">
+          <div class="legend-title">⚡ Frost Fang Orb (Gold Crystal, Stage 2+)</div>
+          <p>Triggers <b>1.6s Super Frost Fox</b> + <b>5.0s attack mode</b> to smash Fire-Sprites (<b>+250 PTS</b> each,
+            <b>+500 PTS</b> for Stage 6 Behemoth).
+          </p>
+        </div>
+        <div class="legend-item legend-life">
+          <div class="legend-title">♥ Extra Lives (1-UP, Max 4 ♥)</div>
+          <p>Earn <b>+1 ♥</b> on every <b>3-Star Stage Clear</b> (0 lives lost + ≥ 85% frozen) and every <b>5,000
+              PTS</b> (<b>+300 bonus PTS</b> if already at 4 ♥). Taking damage grants a <b>1.5s respawn shield</b>.</p>
+        </div>
+      </div>
+
+      <div class="intel-section-label">ALL 6 STAGES — PICKUPS &amp; HAZARDS</div>
+      <div class="intel-table-wrap">
+        <table class="intel-table">
+          <thead>
+            <tr>
+              <th>Stage</th>
+              <th>Timer Zones</th>
+              <th>Power-Up Orbs &amp; Pace</th>
+              <th>Fire-Sprite Roster</th>
+            </tr>
+          </thead>
+          <tbody id="intel-stage-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Campaign Grand Victory Overlay -->
+  <div id="victory-overlay" class="overlay hidden">
+    <div id="victory-panel" class="panel victory-panel victory-card">
+      <!-- Full-Art 16:9 Painted Backdrop (Stage 06 Grand Victory) -->
+      <img class="victory-art-bg grand-only" src="./victory-bg.jpeg"
+        alt="Grand Victory — Stage 06 Conquered celebrating Frost Fox" />
+
+      <!-- Stage 05 Locked Badge (hidden in Stage 06 Grand Victory) -->
+      <div id="victory-badge" class="rank-badge locked-only">CAMPAIGN COMPLETE</div>
+
+      <h2 id="victory-title">STAGE 06 CONQUERED!</h2>
+
+      <!-- Dynamic Star Counter Overlay (aligned over painted star pill in Stage 06 mode) -->
+      <div class="victory-star-slot">
+        <div id="victory-stars" class="victory-stars">★ 18 / 18 STARS ★</div>
+        <div id="victory-stars-sub" class="victory-stars-sub grand-only">ALL STAGES MASTERED!</div>
+      </div>
+
+      <!-- Champion Player Name Pill Badge -->
+      <div id="victory-player-banner" class="victory-player-banner">
+        CHAMPION: <span id="victory-player-name">FROST FOX</span>
+      </div>
+
+      <!-- Live Frosted Stats Overlay (aligned over right-hand stats box in Stage 06 mode) -->
+      <div id="victory-grand-body" class="victory-stats-card grand-only">
+        <div class="vstat-row vstat-score-row">
+          <div class="vstat-left">
+            <span class="vstat-label">FINAL SCORE:</span>
+            <span id="victory-final-score" class="vstat-value score-glow">0</span>
+          </div>
+          <span id="victory-new-best" class="new-best-tag hidden">NEW BEST RECORD!</span>
+        </div>
+        <div class="vstat-row">
+          <span class="vstat-label">TIME BONUS:</span>
+          <span id="victory-time-bonus" class="vstat-value cyan-val">+0</span>
+        </div>
+        <div class="vstat-row">
+          <div class="vstat-left">
+            <span class="vstat-label">LIVES REMAINING:</span>
+            <span id="victory-lives-text" class="vstat-value">4 / 4 ♥</span>
+          </div>
+          <span id="victory-lives-hearts" class="vstat-hearts">♥ ♥ ♥ ♥</span>
+        </div>
+        <div class="vstat-row vstat-monster-row">
+          <span class="vstat-label">MONSTER LEVEL CLEAR BONUS:</span>
+          <span id="victory-clear-bonus" class="vstat-value gold-val">+5,000 PTS</span>
+        </div>
+      </div>
+
+      <!-- Stage 05 Locked Stats & Checklist (hidden in Stage 06 Grand Victory) -->
+      <p id="victory-stats" class="subtitle locked-only">Score: 0 | Best: 0</p>
+      <div id="victory-hint" class="victory-hint hidden"></div>
+
+      <!-- New fox colour unlock badge (sits on top of the Grand Victory art without moving it) -->
+      <div id="victory-fox-badge" class="fox-unlock-badge victory-fox-badge hidden" aria-live="polite"></div>
+
+      <!-- Action Buttons (aligned over bottom button & link slots in Stage 06 mode) -->
+      <div class="victory-actions">
+        <button id="victory-retry-s5-btn" class="primary-btn hidden">RETRY STAGE 05</button>
+        <button id="victory-restart-btn" class="primary-btn">PLAY AGAIN</button>
+        <button id="victory-menu-btn" class="victory-menu-link grand-only" type="button">Main Menu • GamePix</button>
+      </div>
+    </div>
+
+    <!-- Subtle Live Fireworks & Confetti Layer (screen-blended, click-through) -->
+    <canvas id="victory-fx-canvas" class="victory-fx-canvas" aria-hidden="true"></canvas>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div id="end-overlay" class="overlay hidden">
+    <div class="panel">
+      <h2 id="end-title">TRAIL MELTED!</h2>
+      <p id="end-stats" class="subtitle">Score: 0 | Best: 0</p>
+      <p class="controls-hint">Press <b>Enter / Space</b> or tap below</p>
+      <button id="restart-btn" class="primary-btn">RETRY STAGE 01</button>
+      <button id="restart-s1-btn" class="secondary-btn">Restart from Stage 01</button>
+    </div>
+  </div>
+
+  <!-- Pause pop-up card (opened by #pause-btn, Esc or P; populated live from src/main.js) -->
+  <div id="pause-overlay" class="pause-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+    <div class="pause-card">
+      <h2 id="pause-title" class="pause-title">GAME PAUSED</h2>
+      <div id="pause-stage-pill" class="pause-stage-pill">STAGE 01 &bull; FROZEN SHALLOWS</div>
+
+      <div class="pause-grid">
+        <div class="pause-cell">
+          <span class="pause-k">LIVES</span>
+          <span class="pause-v"><span id="pause-lives-hearts" class="pause-hearts"></span> <span
+              id="pause-lives-count">3 / 4</span></span>
+        </div>
+        <div class="pause-cell">
+          <span class="pause-k">TERRITORY</span>
+          <span class="pause-v"><span id="pause-territory">0% / 80%</span></span>
+        </div>
+        <div class="pause-cell">
+          <span class="pause-k">TIME LEFT</span>
+          <span class="pause-v"><span id="pause-time">60s</span></span>
+        </div>
+        <div class="pause-cell">
+          <span class="pause-k">SCORE / BEST</span>
+          <span class="pause-v"><span id="pause-score">0</span> <span class="pause-sep">/</span> <span id="pause-best"
+              class="pause-best">0</span></span>
+        </div>
+        <div class="pause-cell">
+          <span class="pause-k">SPRITES</span>
+          <span class="pause-v"><span id="pause-sprites">2 / 2</span></span>
+        </div>
+        <div class="pause-cell">
+          <span class="pause-k">ABILITIES</span>
+          <span class="pause-v pause-abilities"><span id="pause-chrono">CHRONO 2/2</span><span id="pause-orb">ORB
+              READY</span></span>
+        </div>
+      </div>
+
+      <button id="resume-btn" class="pause-resume-btn" type="button">RESUME</button>
+      <div class="pause-actions-row">
+        <button id="restart-stage-btn" class="pause-secondary-btn" type="button">RESTART STAGE</button>
+        <button id="main-menu-btn" class="pause-secondary-btn" type="button">MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Soft red/amber screen-edge flash shown briefly when a heart is lost -->
+  <div id="damage-flash" class="damage-flash" aria-hidden="true"></div>
+
+  <!-- Portrait-phone notice (only visible on touch devices held upright) -->
+  <div id="rotate-overlay" class="rotate-overlay" role="alert" aria-live="polite">
+    <div class="rotate-card">
+      <div class="rotate-icon" aria-hidden="true">&#8635;</div>
+      <h2>Rotate your phone</h2>
+      <p>Frost Trail is played in landscape. Turn your device sideways to continue.</p>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+
+</html>
